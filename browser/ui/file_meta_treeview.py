@@ -17,7 +17,6 @@ from browser.ui.state import (
 )
 from ui.better_treeview import FileTreeviewFrame
 from util.format import clock_format, ellipsize
-from util.typing import StringListy
 
 _DATA_COLUMNS: Final[tuple[tuple[str, str], ...]] = (
     ("time", "Time"),
@@ -25,6 +24,8 @@ _DATA_COLUMNS: Final[tuple[tuple[str, str], ...]] = (
     ("actors", "Actors"),
     ("tags", "Tags"),
 )
+
+type StringListy = list[str] | tuple[str, ...]
 
 
 type _MetaLists = tuple[frozenset[str], frozenset[str]]

@@ -1,7 +1,6 @@
 from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
 
-type PathTreeDict = dict[str, PathTreeDict | list[str]]
 type PathTreeFilter = Callable[[Path], bool]
 
 
@@ -142,28 +141,3 @@ class PathTree:
 def path_extension_filter(extensions: Sequence[str]) -> PathTreeFilter:
     exts = {ext.lower() for ext in extensions}
     return lambda p: p.is_dir() or p.suffix.lower() in exts
-
-
-def build_dir_tree_dict(
-    path: Path,
-    exclude_empty_dir: bool = False,
-    filters: Sequence[PathTreeFilter] | None = None,
-) -> PathTreeDict:
-    def _walkerr(err: OSError) -> None:
-        print(f"build_dir_tree error {err}")
-
-    def _recurse(p: Path) -> dict[str, dict | list]:
-        dirs = {}
-        files = []
-        for child in p.iterdir():
-            if filters is None or all(f(child) for f in filters):
-                if child.is_dir():
-                    gc = _recurse(child)
-                    if not (len(gc["dirs"]) == 0 and len(gc["files"]) == 0 and exclude_empty_dir):
-                        dirs[child.name] = gc
-                else:
-                    files.append(child.name)
-
-        return {"dirs": dict(sorted(dirs.items())), "files": sorted(files)}
-
-    return _recurse(path)

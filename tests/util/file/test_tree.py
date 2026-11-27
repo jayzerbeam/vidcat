@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from util.file.tree import PathTree, build_dir_tree_dict, path_extension_filter
+from util.file.tree import PathTree, path_extension_filter
 
 
 @pytest.fixture
@@ -110,18 +110,3 @@ def test_dig_and_remove_root(tree: PathTree, tmp_path: Path) -> None:
     with pytest.raises(ValueError) as exc:
         tree.dig_and_remove(tmp_path)
     assert str(tmp_path) in str(exc.value)
-
-
-def test_build_dir_tree_dict(tmp_path: Path) -> None:
-    (tmp_path / "sub").mkdir()
-    (tmp_path / "sub" / "a.mp4").write_text("x")
-    (tmp_path / "b.txt").write_text("y")
-    (tmp_path / "empty").mkdir()
-    assert build_dir_tree_dict(tmp_path) == {
-        "dirs": {"empty": {"dirs": {}, "files": []}, "sub": {"dirs": {}, "files": ["a.mp4"]}},
-        "files": ["b.txt"],
-    }
-    assert build_dir_tree_dict(tmp_path, exclude_empty_dir=True) == {
-        "dirs": {"sub": {"dirs": {}, "files": ["a.mp4"]}},
-        "files": ["b.txt"],
-    }
