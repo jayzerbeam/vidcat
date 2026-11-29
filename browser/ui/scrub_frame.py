@@ -111,11 +111,8 @@ class ScrubFrame(ttk.Frame):
             # synchronous clear: App relies on the file handle being released before trashing
             self.clear(wait=True)
 
-    def load(self, path: Path) -> None:
-        """Load a video file for scrubbing. Replaces any previously loaded file."""
-        if path == self._path and self._duration_ms > 0:
-            return
-
+    def _reset_player(self, path: Path | None) -> None:
+        """Reset all player state; the controls stay disabled until a load succeeds."""
         self._path = path
         self._duration_ms = 0.0
         self._frame_rate = None
@@ -130,23 +127,18 @@ class ScrubFrame(ttk.Frame):
         self._render_bookmarks()
         self._update_time_label(None)
 
+    def load(self, path: Path) -> None:
+        """Load a video file for scrubbing. Replaces any previously loaded file."""
+        if path == self._path and self._duration_ms > 0:
+            return
+
+        self._reset_player(path)
+
         self._load_seq += 1
         self._requests.put((_ScrubRequest.LOAD, self._load_seq, path))
 
     def clear(self, wait: bool = False, timeout: float = 2.0) -> bool:
-        self._path = None
-        self._duration_ms = 0.0
-        self._frame_rate = None
-        self._current_frame = None
-        self._widgets.video.delete("frame")
-        self._widgets.seek.state(["disabled"])
-        # reset any stale fraction: set() is ignored while the scale is disabled,
-        # whereas the value option applies (and fires no command) regardless
-        self._widgets.seek.configure(value=0.0)
-        self._widgets.open.state(["disabled"])
-        self._widgets.bookmarks.set_enabled(False)
-        self._render_bookmarks()
-        self._update_time_label(None)
+        self._reset_player(None)
 
         # invalidate any pending load result and release the file handle
         self._load_seq += 1
