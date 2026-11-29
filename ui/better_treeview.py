@@ -19,7 +19,7 @@ class SortableTreeview(ttk.Treeview):
     _sort_dir: SortDir
     _sortable: bool
 
-    def __init__(self, parent, sortable: bool = True, *args, **kwargs):
+    def __init__(self, parent: tk.Misc, sortable: bool = True, *args: Any, **kwargs: Any):
         self._sortable = sortable
         self._sort_dir = SortDir.DESC
         super().__init__(parent, *args, **kwargs)
@@ -32,7 +32,7 @@ class SortableTreeview(ttk.Treeview):
 
         self.bind("<Button-1>", _click, add=True)
 
-    def clear(self, from_iid: str = ""):
+    def clear(self, from_iid: str = "") -> None:
         self.delete(*self.get_children(from_iid))
 
     def sort_on_column(self, column: str) -> None:
@@ -69,14 +69,14 @@ class SortableTreeview(ttk.Treeview):
 class ScrollableTreeviewFrame(ScrollableWidgetFrame):
     def __init__(
         self,
-        parent,
+        parent: tk.Misc,
         xscrollable: bool = True,
         yscrollable: bool = True,
         scroll_step: int = 3,
         sortable: bool = True,
         columns: tuple[str, ...] = (),
-        *args,
-        **kw,
+        *args: Any,
+        **kw: Any,
     ):
         super().__init__(
             parent,
@@ -89,8 +89,6 @@ class ScrollableTreeviewFrame(ScrollableWidgetFrame):
             **kw,
         )
 
-        self._scroll_step = scroll_step
-
     @property
     def treeview(self) -> SortableTreeview:
         return super().child
@@ -101,11 +99,11 @@ class FileTreeviewFrame(ScrollableTreeviewFrame):
 
     def __init__(
         self,
-        parent,
+        parent: tk.Misc,
         on_activate: Callable[[Path], None],
         on_select: Callable[[Sequence[Path], Path | None], None],
-        *args,
-        **kw,
+        *args: Any,
+        **kw: Any,
     ):
         super().__init__(parent, *args, **kw)
         self.treeview.configure(selectmode=tk.BROWSE)
