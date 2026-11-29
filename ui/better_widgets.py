@@ -17,12 +17,12 @@ class LabeledEntry(ttk.Frame):
 
     def __init__(
         self,
-        parent,
+        parent: tk.Misc,
         layout: LabeledEntryLayout,
         labelconf: dict[str, Any] | None = None,
         entryconf: dict[str, Any] | None = None,
-        *args,
-        **kw,
+        *args: Any,
+        **kw: Any,
     ):
         super().__init__(parent, *args, **kw)
         self._widgets = __class__.__Widgets(
@@ -42,10 +42,11 @@ class LabeledEntry(ttk.Frame):
             case LabeledEntryLayout.TWO_LINE:
                 self._widgets.label.grid(row=0, sticky="W")
                 self._widgets.entry.grid(row=1, sticky="EW", padx=4)
-        self.columnconfigure(0, weight=1)
+                # only the TWO_LINE layout occupies column 0
+                self.columnconfigure(0, weight=1)
 
 
-class EditableList(tk.Frame):
+class EditableList(ttk.Frame):
     class __Widgets(NamedTuple):
         label: ttk.Label
         entry: ttk.Entry
@@ -58,14 +59,14 @@ class EditableList(tk.Frame):
 
     def __init__(
         self,
-        parent,
+        parent: tk.Misc,
         label: str = "",
         init_items: Sequence[str] | None = None,
-        sorted: bool = True,
+        is_sorted: bool = True,
         listboxconf: dict[str, Any] | None = None,
         add_button_text: str | None = None,
-        *args,
-        **kw,
+        *args: Any,
+        **kw: Any,
     ):
         super().__init__(parent, *args, **kw)
 
@@ -81,7 +82,7 @@ class EditableList(tk.Frame):
             else None,
         )
 
-        self._sorted = sorted
+        self._sorted = is_sorted
         self._entry_filter = lambda s: s
         self._widgets.label.grid(column=0, row=0, columnspan=2, sticky="W")
         self._widgets.entry.grid(column=0, row=1, sticky="EW", padx=3)
