@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import NamedTuple, Protocol
+from typing import NamedTuple, Protocol, runtime_checkable
 
 from browser.metadata import BulkAction
 
 from .state import FilterOperator, UiState
 
 
+@runtime_checkable
 class AppActions(Protocol):
     def select_paths(self, paths: Sequence[Path], triggered: Path | None = None) -> None: ...
     def activate_path(self, path: Path) -> None: ...
