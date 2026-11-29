@@ -69,7 +69,7 @@ class PathTree:
         else:
             for p in parts:
                 pt = pt.dir(p)
-                if pt == None:
+                if pt is None:
                     return None
 
             return None if pt is self else pt
