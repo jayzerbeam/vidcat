@@ -1,6 +1,6 @@
 import tkinter as tk
 from tkinter import ttk
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from ui.better_treeview import ScrollableTreeviewFrame
 
@@ -21,7 +21,7 @@ class FilterFrame(ttk.Frame):
     _ctx: UiContext
     _widgets: __Widgets
 
-    def __init__(self, parent, ctx: UiContext, *args, **kw):
+    def __init__(self, parent: tk.Misc, ctx: UiContext, *args: Any, **kw: Any):
         super().__init__(parent, *args, **kw)
         self._ctx = ctx
 
@@ -51,15 +51,15 @@ class FilterFrame(ttk.Frame):
         self._widgets.filter_clear.config(command=self._handle_clear)
         self._widgets.filter_clear.grid(column=3, row=0, sticky="E", padx=2, pady=2)
 
-        self._widgets.actors.child.heading("#0", text="Actors")
-        self._widgets.actors.child.heading("count", text="#")
-        self._widgets.actors.child.column("count", minwidth=10, width=50, stretch=False)
-        self._widgets.actors.child.bind(sequence="<<TreeviewSelect>>", func=self._handle_actors_select)
+        self._widgets.actors.treeview.heading("#0", text="Actors")
+        self._widgets.actors.treeview.heading("count", text="#")
+        self._widgets.actors.treeview.column("count", minwidth=10, width=50, stretch=False)
+        self._widgets.actors.treeview.bind(sequence="<<TreeviewSelect>>", func=self._handle_actors_select)
         self._widgets.actors.grid(column=0, row=1, sticky="NSEW", padx=2, pady=2)
-        self._widgets.tags.child.heading("#0", text="Tags")
-        self._widgets.tags.child.heading("count", text="#")
-        self._widgets.tags.child.column("count", minwidth=10, width=50, stretch=False)
-        self._widgets.tags.child.bind("<<TreeviewSelect>>", self._handle_tags_select)
+        self._widgets.tags.treeview.heading("#0", text="Tags")
+        self._widgets.tags.treeview.heading("count", text="#")
+        self._widgets.tags.treeview.column("count", minwidth=10, width=50, stretch=False)
+        self._widgets.tags.treeview.bind("<<TreeviewSelect>>", self._handle_tags_select)
         self._widgets.tags.grid(column=1, row=1, sticky="NSEW", padx=2, pady=2)
 
         self.columnconfigure(0, weight=1)
@@ -71,8 +71,8 @@ class FilterFrame(ttk.Frame):
 
     def _selection(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         return (
-            tuple(self._widgets.actors.child.selection()),
-            tuple(self._widgets.tags.child.selection()),
+            tuple(self._widgets.actors.treeview.selection()),
+            tuple(self._widgets.tags.treeview.selection()),
         )
 
     def _set_actors(self, value: ActorCounts) -> None:
@@ -96,6 +96,6 @@ class FilterFrame(ttk.Frame):
         self._ctx.actions.set_highlights(actors, tags)
 
     def _handle_clear(self) -> None:
-        self._widgets.actors.child.selection_set()
-        self._widgets.tags.child.selection_set()
+        self._widgets.actors.treeview.selection_set()
+        self._widgets.tags.treeview.selection_set()
         self._ctx.actions.clear_filters()
