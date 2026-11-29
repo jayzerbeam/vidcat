@@ -44,13 +44,6 @@ class LabeledEntry(ttk.Frame):
                 self._widgets.entry.grid(row=1, sticky="EW", padx=4)
         self.columnconfigure(0, weight=1)
 
-    def entry_set(self, val: str) -> None:
-        self._widgets.entry.delete(0, tk.END)
-        self._widgets.entry.insert(0, val)
-
-    def entry_get(self) -> str:
-        return self._widgets.entry.get()
-
 
 class EditableList(tk.Frame):
     class __Widgets(NamedTuple):
@@ -118,10 +111,6 @@ class EditableList(tk.Frame):
 
     def list_height(self, height: int) -> None:
         self._widgets.list.config(height=height)
-
-    @property
-    def items(self) -> Sequence[str]:
-        return self._widgets.list.get(0, tk.END)
 
     def add_items(self, items: Sequence[str]) -> None:
         for item in items:

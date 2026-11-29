@@ -29,7 +29,6 @@ class VideoInfoFrame(ttk.Frame):
         super().__init__(parent, *args, **kw)
         self._ctx = ctx
         self._thumbs = ()
-        self._play_from_ms = 0
 
         pane = ttk.PanedWindow(self, orient=tk.HORIZONTAL)
         self._widgets = __class__.__Widgets(
@@ -150,22 +149,6 @@ class ActorTagPane(ttk.PanedWindow):
         self.add(self._widgets.actors)
         self._widgets.tags.set_entry_filter(_remove_commas)
         self.add(self._widgets.tags)
-
-    @property
-    def actors(self):
-        return self._widgets.actors.items
-
-    @property
-    def actor_listbox(self):
-        return self._widgets.actors
-
-    @property
-    def tags(self):
-        return self._widgets.tags.items
-
-    @property
-    def tag_listbox(self):
-        return self._widgets.tags
 
 
 class ThumbGen(ttk.Frame):

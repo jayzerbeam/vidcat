@@ -55,9 +55,6 @@ class MainFrame(ttk.Frame):
         self._widgets.tabs.add(self._widgets.scrubber, text="Scrub")
         self._widgets.tabs.select(1)
 
-        self.columnconfigure(0, weight=1)
-        self.rowconfigure(1, weight=1)
-
     def _handle_busy(self, busy: bool) -> None:
         if busy:
             self.busy_hold(cursor=TkCursor.WATCH)
