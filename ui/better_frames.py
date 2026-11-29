@@ -2,11 +2,11 @@ import tkinter as tk
 from collections.abc import Callable
 from dataclasses import astuple, dataclass
 from tkinter import ttk
+from typing import Any
 
 from PIL import ImageTk
 
 
-# NOTE so far this assumes all images are the same size
 class ImagesFrame(ttk.Frame):
     _per_row: int
     _spacing: int
@@ -18,7 +18,9 @@ class ImagesFrame(ttk.Frame):
     _vscroll: ttk.Scrollbar
     _hscroll: ttk.Scrollbar
 
-    def __init__(self, parent, per_row: int = 0, spacing: int = 2, min_canvas_width: int = 1000, *args, **kw):
+    def __init__(
+        self, parent: tk.Misc, per_row: int = 0, spacing: int = 2, min_canvas_width: int = 1000, *args: Any, **kw: Any
+    ):
         super().__init__(parent, *args, **kw)
         self._images = {}
         self._per_row = per_row  # per_row 0 will auto fit to the canvas' current width
@@ -37,9 +39,7 @@ class ImagesFrame(ttk.Frame):
             xscrollcommand=self._hscroll.set,
             yscrollcommand=self._vscroll.set,
         )
-        canvas.grid(
-            column=0, row=0, sticky="NSEW"
-        )  # using grid() vs pack() is important, see note in _configure_canvas()
+        canvas.grid(column=0, row=0, sticky="NSEW")  # grid() (not pack()) so the weights below can expand the canvas
         self._hscroll.config(command=canvas.xview)
         self._vscroll.config(command=canvas.yview)
 
@@ -59,13 +59,13 @@ class ImagesFrame(ttk.Frame):
             if callable(self._image_click_func) and len(ids) > 0 and ids[0] in self._images:
                 self._image_click_func(self._images[ids[0]])
 
-        canvas.bind("<Double-Button-1>", _canvas_click)  # TODO refactor to send event and set prop
+        canvas.bind("<Double-Button-1>", _canvas_click)
 
-        def _mwheel(event):
-            if event.state & 0x200:  # 0x200/512 is Button2 aka mousewheel
-                self._canvas.xview_scroll(int(-1 * (event.delta / 60)), "units")
+        def _mwheel(event: tk.Event) -> None:
+            if isinstance(event.state, int) and event.state & 0x200:  # 0x200/512 is Button2 aka mousewheel
+                self._canvas.xview_scroll(int(-1 * (event.delta / 120)), "units")
             else:
-                self._canvas.yview_scroll(int(-1 * (event.delta / 60)), "units")
+                self._canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
 
         canvas.bind("<MouseWheel>", _mwheel)
 
@@ -90,8 +90,8 @@ class ImagesFrame(ttk.Frame):
         req_width = 0.0
         req_height = 0.0
         canvas_limit = max(self._min_canvas_width, self._canvas.winfo_width())
-        for idx, (id, image) in enumerate(self._images.items(), start=1):
-            self._canvas.moveto(id, *astuple(offset))
+        for idx, (img_id, image) in enumerate(self._images.items(), start=1):
+            self._canvas.moveto(img_id, *astuple(offset))
             offset.x += self._spacing + image.width()
             req_width = max(req_width, offset.x)
             req_height = max(req_height, offset.y + image.height())
