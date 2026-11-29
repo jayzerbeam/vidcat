@@ -1,7 +1,7 @@
 import io
 import tkinter as tk
 from tkinter import ttk
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from PIL import Image, ImageTk
 
@@ -22,10 +22,10 @@ class VideoInfoFrame(ttk.Frame):
         generate: ThumbGen
         save: ttk.Button
 
-    _thumbs: tuple  # tuple[ImageTk.PhotoImage, int, int] | tuple[()]
+    _thumbs: tuple[tuple[ImageTk.PhotoImage, int, int], ...]
     _widgets: __Widgets
 
-    def __init__(self, parent, ctx: UiContext, *args, **kw):
+    def __init__(self, parent: tk.Misc, ctx: UiContext, *args: Any, **kw: Any):
         super().__init__(parent, *args, **kw)
         self._ctx = ctx
         self._thumbs = ()
@@ -92,7 +92,7 @@ class VideoProperties(ttk.Frame):
         duration: ttk.Label
         metadata_size: ttk.Label
 
-    def __init__(self, parent, ctx: UiContext, *args, **kw):
+    def __init__(self, parent: tk.Misc, ctx: UiContext, *args: Any, **kw: Any):
         super().__init__(parent, *args, **kw)
         row1 = ttk.Frame(self)
         row2 = ttk.Frame(self)
@@ -121,7 +121,7 @@ class ActorTagPane(ttk.PanedWindow):
         actors: EditableList
         tags: EditableList
 
-    def __init__(self, parent, ctx: UiContext, *args, **kw):
+    def __init__(self, parent: tk.Misc, ctx: UiContext, *args: Any, **kw: Any):
         super().__init__(parent, *args, **kw)
 
         def _remove_commas(entry: str) -> str:
@@ -157,7 +157,7 @@ class ThumbGen(ttk.Frame):
         height: LabeledEntry
         button: ttk.Button
 
-    def __init__(self, parent, ctx: UiContext, *args, **kw):
+    def __init__(self, parent: tk.Misc, ctx: UiContext, *args: Any, **kw: Any):
         super().__init__(parent, *args, **kw)
         self._widgets = __class__.__Widgets(
             interval=LabeledEntry(
