@@ -27,6 +27,18 @@ def test_round_trip(tmp_path: Path) -> None:
 
 
 @windows_only
+def test_write_guard_reports_missing_sidecar(tmp_path: Path) -> None:
+    f = tmp_path / "video.mp4"
+    f.write_bytes(b"data")
+    sidecar = MagicSidecar(f, "meta")
+    # manufacture the broken invariant the guard exists for: no stream path set
+    del sidecar._sidecar
+
+    with pytest.raises(ValueError, match="no sidecar for"):
+        sidecar.write(b"payload")
+
+
+@windows_only
 def test_read_missing_stream(tmp_path: Path) -> None:
     f = tmp_path / "video.mp4"
     f.write_bytes(b"data")

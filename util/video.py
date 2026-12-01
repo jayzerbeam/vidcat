@@ -121,7 +121,7 @@ class VideoThumbnailer:
 
         resized_frames = []
 
-        # all frames should have the same dimentions so only calc off the first
+        # all frames should have the same dimensions so only calc off the first
         oldw, oldh = self._frames[0][0].size
         (neww, newh) = (int(resize_height / oldh * oldw), resize_height)
         s = 0

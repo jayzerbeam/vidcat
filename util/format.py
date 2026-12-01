@@ -50,7 +50,7 @@ def clock_format(seconds: float, decimals: int = 0, omit_zero: bool = True) -> s
 def nice_bytesize(size: int, largest_unit: str = "E", use_base2: bool = False, decimals: int = 0) -> str:
     """Return a size formatted string
 
-    paramters:
+    parameters:
     size (int): in bytes
     largest_unit (str): K M G T P E
     use_base2 (bool): 1024 divisor for units

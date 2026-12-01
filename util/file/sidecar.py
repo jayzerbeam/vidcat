@@ -23,7 +23,7 @@ class MagicSidecar:
     def __init__(self, path: Path, namespace: str):
         """Create a new magic sidecar file for path
 
-        path: the the Path of the main file
+        path: the Path of the main file
         namespace: on windows the name of the alternate data stream. on macos/linux the user. xattr name
         """
 
@@ -74,7 +74,7 @@ class MagicSidecar:
         match platform.system():
             case Platform.WINDOWS:
                 if not hasattr(self, "_sidecar"):
-                    raise ValueError(f"no sidecare for {self._path}")
+                    raise ValueError(f"no sidecar for {self._path}")
 
                 return self._sidecar.write_bytes(data)
 
