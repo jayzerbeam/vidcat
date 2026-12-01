@@ -77,8 +77,8 @@ class Trash:
         if path.is_dir():
             self._path = path
         else:
-            # shouldn't happen, config does a trash path check
-            print("error:trash directory is not a directory, could not initialize")
+            # the config stores the trash path without validating it, so it may exist as a non-directory
+            print("error: trash directory is not a directory, could not initialize")
             self._path = None
 
     @property

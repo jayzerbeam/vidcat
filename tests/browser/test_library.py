@@ -209,7 +209,7 @@ def test_trash_unavailable_when_path_is_file(tmp_path: Path, capsys: pytest.Capt
     assert trash.available is False
     assert trash.send([f]) == []
     assert f.exists()
-    assert "error:trash directory is not a directory, could not initialize" in capsys.readouterr().out
+    assert "error: trash directory is not a directory, could not initialize" in capsys.readouterr().out
 
 
 @windows_only

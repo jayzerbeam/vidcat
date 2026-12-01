@@ -81,7 +81,7 @@ class FileMetaTreeviewFrame(FileTreeviewFrame):
         self._context_path: str = ""
         self._meta = {}
 
-        # disable propogation to set a treeview total width wider than the frame
+        # disable propagation to set a treeview total width wider than the frame
         self.grid_propagate(False)
         self.pack_propagate(False)
         self.treeview.configure(selectmode=tk.EXTENDED)
