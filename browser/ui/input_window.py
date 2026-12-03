@@ -66,16 +66,16 @@ class InputWindow(tk.Toplevel):
         return self._vars.label.get()
 
     @label_text.setter
-    def label_text(self, val: str):
-        return self._vars.label.set(val)
+    def label_text(self, val: str) -> None:
+        self._vars.label.set(val)
 
     @property
     def title_text(self) -> str:
         return self.title()
 
     @title_text.setter
-    def title_text(self, val: str):
-        return self.title(val)
+    def title_text(self, val: str) -> None:
+        self.title(val)
 
     def _handle_ok(self, ev: tk.Event | None = None) -> None:
         self._closed_ok = True
