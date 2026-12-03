@@ -35,6 +35,8 @@ Use `vidcat.cfg.json` for configurable options. A sample config with defaults ha
 
 Only Windows NTFS is presently supported as NTFS Alternate Data Streams are used for the sidecar data.
 
+Tcl/Tk 9 or newer is required: the busy cursor shown during background jobs uses Tk's `busy` command, which older Tk versions do not provide.
+
 Mac/Linux sidecar via extended attributes is TBD.
 
 ## Known Issues
