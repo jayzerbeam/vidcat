@@ -1,5 +1,4 @@
 import os
-import pathlib
 import pickle
 from argparse import ArgumentParser
 from pathlib import Path
@@ -96,7 +95,7 @@ if __name__ == "__main__":
         default=True,
         help="generate thumbnails even if already present",
     )
-    parser.add_argument("path", type=pathlib.Path, nargs="*")
+    parser.add_argument("path", type=Path, nargs="*")
     args = parser.parse_args()
 
     if len(args.path) < 1:
