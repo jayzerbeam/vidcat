@@ -5,8 +5,11 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Final, NamedTuple
 
-from browser.ui.actions import BulkAction, UiContext
-from browser.ui.state import (
+from ui.better_treeview import FileTreeviewFrame
+from util.format import clock_format, ellipsize
+
+from .actions import BulkAction, UiContext
+from .state import (
     ColumnsChanged,
     FileMetadataChanged,
     FileTreeUpdate,
@@ -15,8 +18,6 @@ from browser.ui.state import (
     HighlightsChanged,
     PathsRemoved,
 )
-from ui.better_treeview import FileTreeviewFrame
-from util.format import clock_format, ellipsize
 
 _DATA_COLUMNS: Final[tuple[tuple[str, str], ...]] = (
     ("time", "Time"),

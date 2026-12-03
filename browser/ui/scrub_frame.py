@@ -1,8 +1,8 @@
-import queue
 import threading
 import tkinter as tk
 from enum import StrEnum
 from pathlib import Path
+from queue import Queue
 from tkinter import ttk
 from typing import Any, NamedTuple
 
@@ -45,8 +45,8 @@ class ScrubFrame(ttk.Frame):
     _frame_image: ImageTk.PhotoImage | None
     _load_seq: int
     _seek_seq: int
-    _requests: queue.Queue[tuple[_ScrubRequest, int, Any]]
-    _results: queue.Queue[tuple[Any, ...]]
+    _requests: Queue[tuple[_ScrubRequest, int, Any]]
+    _results: Queue[tuple[Any, ...]]
     _poll_after: str | None
     _worker: threading.Thread
 
@@ -62,8 +62,8 @@ class ScrubFrame(ttk.Frame):
         self._frame_image = None
         self._load_seq = 0
         self._seek_seq = 0
-        self._requests = queue.Queue()
-        self._results = queue.Queue()
+        self._requests = Queue()
+        self._results = Queue()
         self._poll_after = None
 
         pane = ttk.PanedWindow(self, orient=tk.HORIZONTAL)
