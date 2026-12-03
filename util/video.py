@@ -2,7 +2,7 @@ import io
 from collections.abc import Callable, Sequence
 from fractions import Fraction
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import av
 from PIL import Image
@@ -13,6 +13,23 @@ ProgressFunc = Callable[[float], None]
 def _stream_rate(stream: Any) -> Fraction | None:
     """Best-effort frames-per-second for a video stream, or None if the container doesn't report one."""
     return stream.average_rate or stream.guessed_rate or stream.base_rate
+
+
+# a tick count far past any real end, so the seek clamps at the end of the stream
+_FAR_PTS: Final[int] = 1 << 48
+
+
+def _probe_last_pts(container: Any, stream: Any) -> int | None:
+    """Last presentation timestamp of the stream, in demux tick units.
+
+    Falls back to the stream's reported duration when the demuxer yields no packet or the last
+    packet carries no PTS; None when the container reports neither.
+    """
+    # any_frame: the seek must reach the true last frame, not just the last keyframe
+    container.seek(_FAR_PTS, stream=stream, any_frame=True)
+    pkt = next(container.demux(stream), None)
+    last_pts = pkt.pts if pkt is not None else None
+    return last_pts if last_pts is not None else stream.duration
 
 
 class VideoThumbnailer:
@@ -35,10 +52,7 @@ class VideoThumbnailer:
 
             self._dimensions = (vs.width, vs.height)
             self._time_base = vs.time_base
-            avcontainer.seek(1 << 48, stream=vs, any_frame=True)
-            pkt = next(avcontainer.demux(vs), None)
-            last_pts = pkt.pts if pkt is not None else None
-            self._last_pts = last_pts if last_pts is not None else vs.duration
+            self._last_pts = _probe_last_pts(avcontainer, vs)
         finally:
             avcontainer.close()
 
@@ -53,7 +67,7 @@ class VideoThumbnailer:
         return float(self._last_pts * self._time_base)
 
     def extract_frames(self, interval: float = 30.0, progress_func: ProgressFunc = lambda p: None) -> None:
-        """Extract frames at a given interval
+        """Extract frames at a given interval, sampling up to the end probed at construction
 
         Parameters:
         interval (float): interval in seconds if positive, fixed number of frames if negative
@@ -62,6 +76,11 @@ class VideoThumbnailer:
         if interval == 0:
             raise ValueError(f"invalid interval ({interval})")
 
+        last_pts = self._last_pts
+        time_base = self._time_base
+        if last_pts is None or time_base is None:
+            raise ValueError(f"{self._path} has no usable timestamps")
+
         avcontainer = av.open(self._path)
         try:
             if len(avcontainer.streams.video) == 0:
@@ -69,14 +88,6 @@ class VideoThumbnailer:
             vs = avcontainer.streams.video[0]
             rate = _stream_rate(vs)
 
-            avcontainer.seek(1 << 48, stream=vs, backward=True, any_frame=False)
-            pkt = next(avcontainer.demux(vs))
-            last_pts = pkt.pts
-            if last_pts is None:
-                last_pts = vs.duration
-            time_base = vs.time_base
-            if last_pts is None or time_base is None:
-                raise ValueError(f"{self._path} has no usable timestamps")
             duration = last_pts * time_base
 
             if interval < 0:
@@ -189,11 +200,7 @@ class VideoReader:
             if len(self._container.streams.video) == 0:
                 raise ValueError(f"{self._path} has no video streams")
             self._stream = self._container.streams.video[0]
-
-            self._container.seek(1 << 48, stream=self._stream)
-            pkt = next(self._container.demux(self._stream), None)
-            last_pts = pkt.pts if pkt is not None else None
-            self._last_pts = last_pts if last_pts is not None else self._stream.duration
+            self._last_pts = _probe_last_pts(self._container, self._stream)
         except BaseException:
             # the reader normally keeps the container open for scrubbing, so only
             # a failed setup hands it back here

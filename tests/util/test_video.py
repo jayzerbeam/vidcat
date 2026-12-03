@@ -163,17 +163,31 @@ def test_extract_frames_closes_container_when_no_video_streams(monkeypatch: pyte
     assert extract.closed is True
 
 
-def test_extract_frames_closes_container_when_probe_yields_no_packets(monkeypatch: pytest.MonkeyPatch) -> None:
-    init = FakeContainer()
-    extract = FakeContainer(demux_packets=[])
+def test_extract_frames_survives_a_packetless_end_seek(monkeypatch: pytest.MonkeyPatch) -> None:
+    init = FakeContainer(demux_packets=[])
+    extract = FakeContainer()
     _patch_av(monkeypatch, init, extract)
 
     vt = VideoThumbnailer(Path("clip.mp4"))
 
-    with pytest.raises(StopIteration):
-        vt.extract_frames(interval=-1)
+    # the end-seek demuxes nothing: __init__ falls back to the stream duration and extract rides
+    # the stored probe, where it used to re-probe and die with StopIteration mid-generation
+    vt.extract_frames(interval=-1)
 
     assert extract.closed is True
+    assert 1 << 48 not in extract.seek_targets
+
+
+def test_extract_frames_fails_fast_without_usable_timestamps(monkeypatch: pytest.MonkeyPatch) -> None:
+    # no packet PTS and no stream duration: __init__ reports no end for extract to sample
+    init = FakeContainer(video_streams=[DurationlessStream()], demux_packets=[NoPtsPacket()])
+    _patch_av(monkeypatch, init)
+
+    vt = VideoThumbnailer(Path("clip.mp4"))
+
+    # fails fast on the stored probe, before opening a second container - the pool above has none left
+    with pytest.raises(ValueError, match="no usable timestamps"):
+        vt.extract_frames(interval=-1)
 
 
 def test_extract_frames_closes_container_when_decode_fails(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -236,8 +250,10 @@ def test_extract_frames_seeks_in_demux_tick_units(monkeypatch: pytest.MonkeyPatc
     vt = VideoThumbnailer(Path("clip.mp4"))
     vt.extract_frames(interval=-1)
 
-    # the probe seeks to the far end first; extraction starts at tick 1 instead of 1 * time_base (which truncated to 0)
-    assert extract.seek_targets == [1 << 48, 1]
+    # extraction starts at tick 1 instead of 1 * time_base (which truncated to 0); the far-end
+    # probe belongs to __init__ alone, so extract never seeks to the sentinel
+    assert init.seek_targets == [1 << 48]
+    assert extract.seek_targets == [1]
 
 
 def test_video_reader_closes_container_when_no_video_streams(monkeypatch: pytest.MonkeyPatch) -> None:
