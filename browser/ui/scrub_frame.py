@@ -181,58 +181,63 @@ class ScrubFrame(ttk.Frame):
 
         while True:
             kind, seq, payload = self._requests.get()
-            if kind is _ScrubRequest.STOP:
-                break
 
-            if kind is _ScrubRequest.LOAD:
-                path, box = payload
-                if reader is not None:
-                    reader.close()
-                    reader = None
-                try:
-                    reader = VideoReader(path)
-                    frame = reader.frame_at(0.0)
-                    duration = reader.duration
-                    frame_rate = reader.fps
-                except Exception as ex:
-                    # a file that can't be read (or has no frame rate) simply isn't loaded
-                    print(f"error: failed to load {path} for scrubbing: {ex}")
+            match kind:
+                case _ScrubRequest.STOP:
+                    break
+
+                case _ScrubRequest.LOAD:
+                    path, box = payload
                     if reader is not None:
                         reader.close()
                         reader = None
-                    continue
-                last_frame = frame
-                self._results.put((_ScrubRequest.LOAD, seq, duration, frame_rate, _fit_frame(frame, box)))
-            elif kind is _ScrubRequest.SEEK:
-                if reader is None:
-                    continue
-                # coalesce: skip if a newer request is already queued
-                if not self._requests.empty():
-                    continue
-                time_s, box = payload
-                try:
-                    frame = reader.frame_at(time_s)
-                except Exception as ex:
-                    print(f"error: failed to seek {time_s}s for scrubbing: {ex}")
-                    continue
-                # an undecodable frame keeps the cache, as the canvas keeps its last image
-                if frame is not None:
+                    try:
+                        reader = VideoReader(path)
+                        frame = reader.frame_at(0.0)
+                        duration = reader.duration
+                        frame_rate = reader.fps
+                    except Exception as ex:
+                        # a file that can't be read simply isn't loaded
+                        print(f"error: failed to load {path} for scrubbing: {ex}")
+                        if reader is not None:
+                            reader.close()
+                            reader = None
+                        continue
                     last_frame = frame
-                self._results.put((_ScrubRequest.SEEK, seq, time_s, _fit_frame(frame, box)))
-            elif kind is _ScrubRequest.RESIZE:
-                # a box change needs no seek or re-decode
-                fitted = _fit_frame(last_frame, payload)
-                if fitted is not None:
-                    self._results.put((_ScrubRequest.RESIZE, seq, fitted))
-            elif kind is _ScrubRequest.CLOSE:
-                try:
-                    if reader is not None:
-                        reader.close()
-                        reader = None
-                finally:
-                    last_frame = None
-                    if payload is not None:
-                        payload.set()
+                    self._results.put((_ScrubRequest.LOAD, seq, duration, frame_rate, _fit_frame(frame, box)))
+
+                case _ScrubRequest.SEEK:
+                    if reader is None:
+                        continue
+                    # coalesce: skip if a newer request is already queued
+                    if not self._requests.empty():
+                        continue
+                    time_s, box = payload
+                    try:
+                        frame = reader.frame_at(time_s)
+                    except Exception as ex:
+                        print(f"error: failed to seek {time_s}s for scrubbing: {ex}")
+                        continue
+                    # an undecodable frame keeps the cache, as the canvas keeps its last image
+                    if frame is not None:
+                        last_frame = frame
+                    self._results.put((_ScrubRequest.SEEK, seq, time_s, _fit_frame(frame, box)))
+
+                case _ScrubRequest.RESIZE:
+                    # a box change needs no seek or re-decode
+                    fitted = _fit_frame(last_frame, payload)
+                    if fitted is not None:
+                        self._results.put((_ScrubRequest.RESIZE, seq, fitted))
+
+                case _ScrubRequest.CLOSE:
+                    try:
+                        if reader is not None:
+                            reader.close()
+                            reader = None
+                    finally:
+                        last_frame = None
+                        if payload is not None:
+                            payload.set()
 
         if reader is not None:
             reader.close()
