@@ -487,7 +487,7 @@ def test_aggregate_files_emits_progress_per_file_at_zero_interval(
         interval_s=0,
     )
 
-    assert progress == [(f"[0/3] {files[0]}", 1 / 3), (f"[1/3] {files[1]}", 2 / 3), (f"[2/3] {files[2]}", 1.0)]
+    assert progress == [(f"[1 / 3] {files[0]}", 1 / 3), (f"[2 / 3] {files[1]}", 2 / 3), (f"[3 / 3] {files[2]}", 1.0)]
 
 
 def test_generate_files_writes_on_success_and_reports_fractions(

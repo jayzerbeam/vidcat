@@ -345,7 +345,7 @@ def aggregate_files(
 
     for c, path in enumerate(files):
         if time.time() > last_time + interval_s:
-            on_progress(f"[{c}/{total}] {path}", (c + 1) / total)
+            on_progress(f"[{c + 1} / {total}] {path}", (c + 1) / total)
             last_time = time.time()
 
         if not path.is_file():
@@ -386,6 +386,8 @@ def generate_files(
     for c, f in enumerate(files):  # c is the number of files fully processed before this one
         metadata = store.read_or_empty(f).metadata
 
+        # the coarse fraction excludes the current file: it resumes where the fine on_fraction
+        # channel left the bar after the previous file, so the shared progress bar never jumps backwards
         on_progress(f"[{c + 1} / {total}] {f}", c / total)
 
         # the callbacks are invoked synchronously by generate_video_metadata within this iteration;
