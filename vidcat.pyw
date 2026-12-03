@@ -27,8 +27,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if not args.path.is_dir():
-        print(f"{args.path} is not a directory")
-        raise SystemExit
+        parser.error(f"{args.path} is not a directory")
 
     config_path = args.config.resolve()
 
