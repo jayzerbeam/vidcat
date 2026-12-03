@@ -32,6 +32,14 @@ from .ui.state import (
 )
 from .ui.tasks import BackgroundJobs, JobContext, UiDispatcher
 
+# one input-dialog prompt per bulk action: an unlisted action fails loudly with KeyError
+_BULK_ACTION_PROMPTS: dict[BulkAction, tuple[str, str]] = {
+    BulkAction.ADD_ACTOR: ("Add Actor", "Enter actor to add"),
+    BulkAction.DEL_ACTOR: ("Remove Actor", "Enter actor to remove"),
+    BulkAction.ADD_TAG: ("Add Tag", "Enter tag to add"),
+    BulkAction.DEL_TAG: ("Remove Tag", "Enter tag to remove"),
+}
+
 
 class App:
     _config: Config
@@ -93,8 +101,8 @@ class App:
         if path.is_file():
             self._launcher.play(path)
 
-    def show_in_explorer(self, path: Path) -> None:
-        self._launcher.reveal(path)
+    def open_path(self, path: Path) -> None:
+        self._launcher.open_path(path)
 
     def play_from_ms(self, ms: int) -> None:
         p = self._session.selected_path
@@ -109,7 +117,8 @@ class App:
         if not self._trash.available:
             return
 
-        if self._session.selected_path in paths:
+        selected = self._session.selected_path
+        if selected is not None and any(selected.is_relative_to(p) for p in paths):
             self._session.clear()
 
         removed = self._trash.send(paths)
@@ -168,22 +177,15 @@ class App:
         self._jobs.run(work, busy=True, collect_garbage=True)
 
     def edit_metadata(self, action: BulkAction, paths: Sequence[Path]) -> None:
-        match action:
-            case BulkAction.ADD_ACTOR:
-                self._widgets.input.title_text = "Add Actor"
-                self._widgets.input.label_text = "Enter actor to add"
-            case BulkAction.DEL_ACTOR:
-                self._widgets.input.title_text = "Remove Actor"
-                self._widgets.input.label_text = "Enter actor to remove"
-            case BulkAction.ADD_TAG:
-                self._widgets.input.title_text = "Add Tag"
-                self._widgets.input.label_text = "Enter tag to add"
-            case BulkAction.DEL_TAG:
-                self._widgets.input.title_text = "Remove Tag"
-                self._widgets.input.label_text = "Enter tag to remove"
+        title, label = _BULK_ACTION_PROMPTS[action]
+        self._widgets.input.title_text = title
+        self._widgets.input.label_text = label
 
         val = self._widgets.input.block_for_input()
-        if val is None or not val.strip():
+        if val is None:
+            return
+        val = val.replace(",", "").strip()
+        if not val:
             return
 
         for f, file_metadata in self._store.edit_files(paths, action, val):

@@ -1,7 +1,6 @@
 from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
 
-type PathTreeDict = dict[str, PathTreeDict | list[str]]
 type PathTreeFilter = Callable[[Path], bool]
 
 
@@ -55,7 +54,13 @@ class PathTree:
     def dig(self, path: Path) -> PathTree | None:
         """Dig through the PathTree to find the PathTree of the relative Path.
         This is here for efficiency of creating a new PathTree and scanning the file system to fill it.
-        If looking for a child file then Path.rglob() or the like is better as files in PathTree are pathlib.Path anyway."""
+        If looking for a child file then Path.rglob() or the like is better as files in PathTree are pathlib.Path anyway.
+
+        When the root is absolute, a relative path is resolved against the process working directory
+        (Path.absolute()) and raises ValueError when that lands outside the root, while an absolute
+        path outside the root returns None. Digging the root itself also returns None; only strict
+        descendants have their own PathTree. dig_and_remove() below is stricter, raising ValueError
+        whenever the path and root disagree on absoluteness."""
 
         if self._root.is_absolute() and not path.is_absolute():
             path = path.absolute()
@@ -70,7 +75,7 @@ class PathTree:
         else:
             for p in parts:
                 pt = pt.dir(p)
-                if pt == None:
+                if pt is None:
                     return None
 
             return None if pt is self else pt
@@ -92,7 +97,7 @@ class PathTree:
 
     def dig_and_remove(self, path: Path) -> bool:
         """Effectively .dig() then remove()
-        NOTE: path.absolute() against PathTree.root.resolve() so using symlinks may have unintended side effects"""
+        Raises ValueError when the path and root disagree on absoluteness; a path outside the root returns False."""
 
         if path.is_absolute() != self._root.is_absolute():
             raise ValueError("PathTree path and path param must either both be absolute or not")
@@ -140,29 +145,5 @@ class PathTree:
 
 
 def path_extension_filter(extensions: Sequence[str]) -> PathTreeFilter:
-    return lambda p: p.is_dir() or p.suffix in extensions
-
-
-def build_dir_tree_dict(
-    path: Path,
-    exclude_empty_dir: bool = False,
-    filters: Sequence[PathTreeFilter] | None = None,
-) -> PathTreeDict:
-    def _walkerr(err: OSError) -> None:
-        print(f"build_dir_tree error {err}")
-
-    def _recurse(p: Path) -> dict[str, dict | list]:
-        dirs = {}
-        files = []
-        for child in p.iterdir():
-            if filters is None or all(f(child) for f in filters):
-                if child.is_dir():
-                    gc = _recurse(child)
-                    if not (len(gc["dirs"]) == 0 and len(gc["files"]) == 0 and exclude_empty_dir):
-                        dirs[child.name] = gc
-                else:
-                    files.append(child.name)
-
-        return {"dirs": dict(sorted(dirs.items())), "files": sorted(files)}
-
-    return _recurse(path)
+    exts = {ext.lower() for ext in extensions}
+    return lambda p: p.is_dir() or p.suffix.lower() in exts

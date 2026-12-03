@@ -31,6 +31,7 @@ class Config:
     _vid_player: Path | None
     _vid_player_args: tuple[str, ...]
     _hidden_columns: tuple[str, ...]
+    _path: Path | None
 
     def __init__(self) -> None:
         self._metadata_key = DEFAULT_METADATA_KEY
@@ -41,10 +42,10 @@ class Config:
         self._vid_player = None
         self._vid_player_args = ()
         self._hidden_columns = DEFAULT_HIDDEN_COLUMNS
-        self._path: Path | None = None
+        self._path = None
 
     def load(self, path: Path) -> None:
-        self._path = path
+        self._path = path.resolve()
 
         try:
             with path.open("r") as f:
@@ -54,7 +55,7 @@ class Config:
                 self._thumb_interval = data.get("thumb_interval", DEFAULT_THUMB_INTERVAL)
                 self._trash_dir = Path(data.get("trash_dir", DEFAULT_TRASH_DIR))
 
-                if "vid_player" in data and Path(data["vid_player"]).exists():
+                if isinstance(data.get("vid_player", None), str) and data["vid_player"]:
                     self._vid_player = Path(data["vid_player"])
 
                 if isinstance(data.get("vid_player_args", None), list):
@@ -70,7 +71,7 @@ class Config:
 
     def write_default(self, path: Path) -> None:
         """write the default settings to path. for first runs where no config file exists yet."""
-        self._path = path
+        self._path = path.resolve()
         self.save()
 
     def save(self) -> None:

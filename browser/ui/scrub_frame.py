@@ -1,8 +1,8 @@
-import queue
 import threading
 import tkinter as tk
 from enum import StrEnum
 from pathlib import Path
+from queue import Queue
 from tkinter import ttk
 from typing import Any, NamedTuple
 
@@ -21,8 +21,25 @@ from .state import BookmarksChanged, SelectionChanged
 class _ScrubRequest(StrEnum):
     LOAD = "load"
     SEEK = "seek"
+    RESIZE = "resize"
     CLOSE = "close"
     STOP = "stop"
+
+
+def _fit_frame(frame: Image.Image | None, box: tuple[int, int]) -> Image.Image | None:
+    """Fit a decoded frame into the canvas box, keeping its aspect ratio.
+
+    None when there is no frame to show or the canvas is not mapped. LANCZOS is fine here:
+    the resize runs on the worker thread, off the Tk event loop.
+    """
+    if frame is None:
+        return None
+    width, height = box
+    if width <= 1 or height <= 1:  # Tk reports 1x1 until the canvas is mapped
+        return None
+    imgw, imgh = frame.size
+    scale = min(width / imgw, height / imgh)
+    return frame.resize((max(1, int(imgw * scale)), max(1, int(imgh * scale))), Image.Resampling.LANCZOS)
 
 
 class ScrubFrame(ttk.Frame):
@@ -41,12 +58,11 @@ class ScrubFrame(ttk.Frame):
     _bookmarks: tuple[Bookmark, ...]
     _duration_ms: float
     _frame_rate: float | None
-    _current_frame: Image.Image | None
     _frame_image: ImageTk.PhotoImage | None
     _load_seq: int
     _seek_seq: int
-    _requests: queue.Queue[tuple[_ScrubRequest, int, Any]]
-    _results: queue.Queue[tuple[Any, ...]]
+    _requests: Queue[tuple[_ScrubRequest, int, Any]]
+    _results: Queue[tuple[Any, ...]]
     _poll_after: str | None
     _worker: threading.Thread
 
@@ -58,12 +74,11 @@ class ScrubFrame(ttk.Frame):
         self._bookmarks = ()
         self._duration_ms = 0.0
         self._frame_rate = None
-        self._current_frame = None
         self._frame_image = None
         self._load_seq = 0
         self._seek_seq = 0
-        self._requests = queue.Queue()
-        self._results = queue.Queue()
+        self._requests = Queue()
+        self._results = Queue()
         self._poll_after = None
 
         pane = ttk.PanedWindow(self, orient=tk.HORIZONTAL)
@@ -111,42 +126,33 @@ class ScrubFrame(ttk.Frame):
             # synchronous clear: App relies on the file handle being released before trashing
             self.clear(wait=True)
 
+    def _reset_player(self, path: Path | None) -> None:
+        """Reset all player state; the controls stay disabled until a load succeeds."""
+        self._path = path
+        self._duration_ms = 0.0
+        self._frame_rate = None
+        self._widgets.video.delete("frame")
+        self._widgets.seek.state(["disabled"])
+        # reset any stale fraction: set() is ignored while the scale is disabled,
+        # whereas the value option applies (and fires no command) regardless
+        self._widgets.seek.configure(value=0.0)
+        self._widgets.open.state(["disabled"])
+        self._widgets.bookmarks.set_enabled(False)
+        self._render_bookmarks()
+        self._update_time_label(None)
+
     def load(self, path: Path) -> None:
         """Load a video file for scrubbing. Replaces any previously loaded file."""
         if path == self._path and self._duration_ms > 0:
             return
 
-        self._path = path
-        self._duration_ms = 0.0
-        self._frame_rate = None
-        self._current_frame = None
-        self._widgets.video.delete("frame")
-        self._widgets.seek.state(["disabled"])
-        # reset any stale fraction: set() is ignored while the scale is disabled,
-        # whereas the value option applies (and fires no command) regardless
-        self._widgets.seek.configure(value=0.0)
-        self._widgets.open.state(["disabled"])
-        self._widgets.bookmarks.set_enabled(False)
-        self._render_bookmarks()
-        self._update_time_label(None)
+        self._reset_player(path)
 
         self._load_seq += 1
-        self._requests.put((_ScrubRequest.LOAD, self._load_seq, path))
+        self._requests.put((_ScrubRequest.LOAD, self._load_seq, (path, self._video_box())))
 
     def clear(self, wait: bool = False, timeout: float = 2.0) -> bool:
-        self._path = None
-        self._duration_ms = 0.0
-        self._frame_rate = None
-        self._current_frame = None
-        self._widgets.video.delete("frame")
-        self._widgets.seek.state(["disabled"])
-        # reset any stale fraction: set() is ignored while the scale is disabled,
-        # whereas the value option applies (and fires no command) regardless
-        self._widgets.seek.configure(value=0.0)
-        self._widgets.open.state(["disabled"])
-        self._widgets.bookmarks.set_enabled(False)
-        self._render_bookmarks()
-        self._update_time_label(None)
+        self._reset_player(None)
 
         # invalidate any pending load result and release the file handle
         self._load_seq += 1
@@ -171,49 +177,67 @@ class ScrubFrame(ttk.Frame):
 
     def _worker_loop(self) -> None:
         reader: VideoReader | None = None
+        last_frame: Image.Image | None = None
 
         while True:
             kind, seq, payload = self._requests.get()
-            if kind is _ScrubRequest.STOP:
-                break
 
-            if kind is _ScrubRequest.LOAD:
-                if reader is not None:
-                    reader.close()
-                    reader = None
-                try:
-                    reader = VideoReader(payload)
-                    frame = reader.frame_at(0.0)
-                    duration = reader.duration
-                    frame_rate = reader.frame_rate
-                except Exception as ex:
-                    # a file that can't be read (or has no frame rate) simply isn't loaded
-                    print(f"error: failed to load {payload} for scrubbing: {ex}")
+            match kind:
+                case _ScrubRequest.STOP:
+                    break
+
+                case _ScrubRequest.LOAD:
+                    path, box = payload
                     if reader is not None:
                         reader.close()
                         reader = None
-                    continue
-                self._results.put((_ScrubRequest.LOAD, seq, duration, frame_rate, frame))
-            elif kind is _ScrubRequest.SEEK:
-                if reader is None:
-                    continue
-                # coalesce: skip if a newer request is already queued
-                if not self._requests.empty():
-                    continue
-                try:
-                    frame = reader.frame_at(payload)
-                except Exception as ex:
-                    print(f"error: failed to seek {payload}s for scrubbing: {ex}")
-                    continue
-                self._results.put((_ScrubRequest.SEEK, seq, payload, frame))
-            elif kind is _ScrubRequest.CLOSE:
-                try:
-                    if reader is not None:
-                        reader.close()
-                        reader = None
-                finally:
-                    if payload is not None:
-                        payload.set()
+                    try:
+                        reader = VideoReader(path)
+                        frame = reader.frame_at(0.0)
+                        duration = reader.duration
+                        frame_rate = reader.fps
+                    except Exception as ex:
+                        # a file that can't be read simply isn't loaded
+                        print(f"error: failed to load {path} for scrubbing: {ex}")
+                        if reader is not None:
+                            reader.close()
+                            reader = None
+                        continue
+                    last_frame = frame
+                    self._results.put((_ScrubRequest.LOAD, seq, duration, frame_rate, _fit_frame(frame, box)))
+
+                case _ScrubRequest.SEEK:
+                    if reader is None:
+                        continue
+                    # coalesce: skip if a newer request is already queued
+                    if not self._requests.empty():
+                        continue
+                    time_s, box = payload
+                    try:
+                        frame = reader.frame_at(time_s)
+                    except Exception as ex:
+                        print(f"error: failed to seek {time_s}s for scrubbing: {ex}")
+                        continue
+                    # an undecodable frame keeps the cache, as the canvas keeps its last image
+                    if frame is not None:
+                        last_frame = frame
+                    self._results.put((_ScrubRequest.SEEK, seq, time_s, _fit_frame(frame, box)))
+
+                case _ScrubRequest.RESIZE:
+                    # a box change needs no seek or re-decode
+                    fitted = _fit_frame(last_frame, payload)
+                    if fitted is not None:
+                        self._results.put((_ScrubRequest.RESIZE, seq, fitted))
+
+                case _ScrubRequest.CLOSE:
+                    try:
+                        if reader is not None:
+                            reader.close()
+                            reader = None
+                    finally:
+                        last_frame = None
+                        if payload is not None:
+                            payload.set()
 
         if reader is not None:
             reader.close()
@@ -227,6 +251,8 @@ class ScrubFrame(ttk.Frame):
                         self._apply_loaded(seq, *rest)
                     elif kind is _ScrubRequest.SEEK:
                         self._apply_frame(seq, *rest)
+                    elif kind is _ScrubRequest.RESIZE:
+                        self._apply_resize(seq, *rest)
                 except Exception as ex:
                     print(f"error: failed to apply scrubber result: {ex}")
         finally:
@@ -246,13 +272,19 @@ class ScrubFrame(ttk.Frame):
             self._widgets.open.state(["!disabled"])
             self._widgets.bookmarks.set_enabled(True)
         self._update_time_label(0.0)
-        self._draw_frame(frame)
+        self._render(frame)
 
     def _apply_frame(self, seq: int, time_s: float, frame: Image.Image | None) -> None:
         if seq != self._seek_seq:
             return
         self._update_time_label(time_s)
-        self._draw_frame(frame)
+        self._render(frame)
+
+    def _apply_resize(self, seq: int, frame: Image.Image) -> None:
+        # a resize left over from a superseded file era must not repaint the reset canvas
+        if seq != self._load_seq:
+            return
+        self._render(frame)
 
     def _update_time_label(self, time_s: float | None) -> None:
         if time_s is None:
@@ -314,33 +346,28 @@ class ScrubFrame(ttk.Frame):
         time_s = fraction * (self._duration_ms / 1000)
         self._update_time_label(time_s)
         self._seek_seq += 1
-        self._requests.put((_ScrubRequest.SEEK, self._seek_seq, time_s))
+        self._requests.put((_ScrubRequest.SEEK, self._seek_seq, (time_s, self._video_box())))
 
     @tk_debounce(100, leading=False)
     def _handle_video_configure(self, ev: tk.Event) -> None:
-        self._render_current_frame()
+        self._queue_resize()
 
-    def _draw_frame(self, frame: Image.Image | None) -> None:
+    def _queue_resize(self) -> None:
+        """Ask the worker to refit the cached frame at the canvas's current size."""
+        self._requests.put((_ScrubRequest.RESIZE, self._load_seq, self._video_box()))
+
+    def _video_box(self) -> tuple[int, int]:
+        """The canvas's current pixel size."""
+        return (self._widgets.video.winfo_width(), self._widgets.video.winfo_height())
+
+    def _render(self, frame: Image.Image | None) -> None:
+        """Show a frame the worker already fit-sized; only the Tk-bound image work runs here."""
         if frame is None:
-            return
-        self._current_frame = frame
-        self._render_current_frame()
-
-    def _render_current_frame(self) -> None:
-        if self._current_frame is None:
             return
 
         width = self._widgets.video.winfo_width()
         height = self._widgets.video.winfo_height()
-        if width <= 1 or height <= 1:
-            return
-
-        imgw, imgh = self._current_frame.size
-        scale = min(width / imgw, height / imgh)
-        size = (max(1, int(imgw * scale)), max(1, int(imgh * scale)))
-        image = self._current_frame.resize(size, Image.Resampling.LANCZOS)
-
-        self._frame_image = ImageTk.PhotoImage(image)
+        self._frame_image = ImageTk.PhotoImage(frame)
         self._widgets.video.delete("frame")
         self._widgets.video.create_image(width // 2, height // 2, image=self._frame_image, tags="frame")
 

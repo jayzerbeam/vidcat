@@ -1,8 +1,8 @@
 import tkinter as tk
 from tkinter import ttk
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
-from ui.better_treeview import ScrollableTreeviewFrame
+from ui.better_treeview import ScrollableTreeviewFrame, SortableTreeview
 
 from .actions import UiContext
 from .state import ActorCounts, FilterOperator, TagCounts
@@ -21,7 +21,7 @@ class FilterFrame(ttk.Frame):
     _ctx: UiContext
     _widgets: __Widgets
 
-    def __init__(self, parent, ctx: UiContext, *args, **kw):
+    def __init__(self, parent: tk.Misc, ctx: UiContext, *args: Any, **kw: Any):
         super().__init__(parent, *args, **kw)
         self._ctx = ctx
 
@@ -48,18 +48,18 @@ class FilterFrame(ttk.Frame):
             command=lambda: ctx.actions.apply_filters(*self._selection(), operator=FilterOperator.OR)
         )
         self._widgets.filter_or.grid(column=2, row=0, sticky="E", padx=2, pady=2)
-        self._widgets.filter_clear.config(command=ctx.actions.clear_filters)
+        self._widgets.filter_clear.config(command=self._handle_clear)
         self._widgets.filter_clear.grid(column=3, row=0, sticky="E", padx=2, pady=2)
 
-        self._widgets.actors.child.heading("#0", text="Actors")
-        self._widgets.actors.child.heading("count", text="#")
-        self._widgets.actors.child.column("count", minwidth=10, width=50, stretch=False)
-        self._widgets.actors.child.bind(sequence="<<TreeviewSelect>>", func=self._handle_actors_select)
+        self._widgets.actors.treeview.heading("#0", text="Actors")
+        self._widgets.actors.treeview.heading("count", text="#")
+        self._widgets.actors.treeview.column("count", minwidth=10, width=50, stretch=False)
+        self._widgets.actors.treeview.bind(sequence="<<TreeviewSelect>>", func=self._handle_select)
         self._widgets.actors.grid(column=0, row=1, sticky="NSEW", padx=2, pady=2)
-        self._widgets.tags.child.heading("#0", text="Tags")
-        self._widgets.tags.child.heading("count", text="#")
-        self._widgets.tags.child.column("count", minwidth=10, width=50, stretch=False)
-        self._widgets.tags.child.bind("<<TreeviewSelect>>", self._handle_tags_select)
+        self._widgets.tags.treeview.heading("#0", text="Tags")
+        self._widgets.tags.treeview.heading("count", text="#")
+        self._widgets.tags.treeview.column("count", minwidth=10, width=50, stretch=False)
+        self._widgets.tags.treeview.bind(sequence="<<TreeviewSelect>>", func=self._handle_select)
         self._widgets.tags.grid(column=1, row=1, sticky="NSEW", padx=2, pady=2)
 
         self.columnconfigure(0, weight=1)
@@ -71,26 +71,26 @@ class FilterFrame(ttk.Frame):
 
     def _selection(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         return (
-            tuple(self._widgets.actors.child.selection()),
-            tuple(self._widgets.tags.child.selection()),
+            tuple(self._widgets.actors.treeview.selection()),
+            tuple(self._widgets.tags.treeview.selection()),
         )
 
     def _set_actors(self, value: ActorCounts) -> None:
-        tv = self._widgets.actors.treeview
-        tv.clear()
-        for i in sorted(value.counts.keys()):
-            tv.insert("", tk.END, i, text=str(i), values=(value.counts[i],))
+        self._refill_counts(self._widgets.actors.treeview, value)
 
     def _set_tags(self, value: TagCounts) -> None:
-        tv = self._widgets.tags.treeview
+        self._refill_counts(self._widgets.tags.treeview, value)
+
+    def _refill_counts(self, tv: SortableTreeview, value: ActorCounts | TagCounts) -> None:
         tv.clear()
-        for i in sorted(value.counts.keys()):
-            tv.insert("", tk.END, i, text=str(i), values=(value.counts[i],))
+        for name in sorted(value.counts):
+            tv.insert("", tk.END, name, text=name, values=(value.counts[name],))
 
-    def _handle_actors_select(self, ev: tk.Event) -> None:
+    def _handle_select(self, ev: tk.Event) -> None:
         actors, tags = self._selection()
         self._ctx.actions.set_highlights(actors, tags)
 
-    def _handle_tags_select(self, ev: tk.Event) -> None:
-        actors, tags = self._selection()
-        self._ctx.actions.set_highlights(actors, tags)
+    def _handle_clear(self) -> None:
+        self._widgets.actors.treeview.selection_set()
+        self._widgets.tags.treeview.selection_set()
+        self._ctx.actions.clear_filters()

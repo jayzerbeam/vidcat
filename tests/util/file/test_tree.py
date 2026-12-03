@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from util.file.tree import PathTree, build_dir_tree_dict, path_extension_filter
+from util.file.tree import PathTree, path_extension_filter
 
 
 @pytest.fixture
@@ -55,6 +55,15 @@ def test_scan_extension_filter(tmp_path: Path) -> None:
     assert sub.file_count == 1
 
 
+def test_scan_extension_filter_case_insensitive(tmp_path: Path) -> None:
+    (tmp_path / "upper.MP4").write_text("x")
+    (tmp_path / "mixed.MkV").write_text("y")
+    (tmp_path / "other.TXT").write_text("z")
+    pt = PathTree(tmp_path)
+    pt.scan(filters=[path_extension_filter([".mp4", ".MKV"])])
+    assert sorted(f.name for f in pt.files()) == ["mixed.MkV", "upper.MP4"]
+
+
 def test_dig(tree: PathTree, tmp_path: Path) -> None:
     assert tree.dig(tmp_path / "sub") is tree.dir("sub")
     assert tree.dig(tmp_path.parent / "other") is None
@@ -101,18 +110,3 @@ def test_dig_and_remove_root(tree: PathTree, tmp_path: Path) -> None:
     with pytest.raises(ValueError) as exc:
         tree.dig_and_remove(tmp_path)
     assert str(tmp_path) in str(exc.value)
-
-
-def test_build_dir_tree_dict(tmp_path: Path) -> None:
-    (tmp_path / "sub").mkdir()
-    (tmp_path / "sub" / "a.mp4").write_text("x")
-    (tmp_path / "b.txt").write_text("y")
-    (tmp_path / "empty").mkdir()
-    assert build_dir_tree_dict(tmp_path) == {
-        "dirs": {"empty": {"dirs": {}, "files": []}, "sub": {"dirs": {}, "files": ["a.mp4"]}},
-        "files": ["b.txt"],
-    }
-    assert build_dir_tree_dict(tmp_path, exclude_empty_dir=True) == {
-        "dirs": {"sub": {"dirs": {}, "files": ["a.mp4"]}},
-        "files": ["b.txt"],
-    }

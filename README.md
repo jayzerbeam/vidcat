@@ -35,11 +35,17 @@ Use `vidcat.cfg.json` for configurable options. A sample config with defaults ha
 
 Only Windows NTFS is presently supported as NTFS Alternate Data Streams are used for the sidecar data.
 
+Tcl/Tk 9 or newer is required: the busy cursor shown during background jobs uses Tk's `busy` command, which older Tk versions do not provide.
+
 Mac/Linux sidecar via extended attributes is TBD.
 
 ## Known Issues
 
-The actors/tags in the filter tab only represents a snapshot of the corresponding metadata at the time the scan is performed. Updates to actor/tag metadata on files will not be reflected in the filters list unless another full scan is done.
+The actor/tags filtering is wonky as it was only ever thrown in as a prospective feature.
+
+- The actors/tags in the filter tab only represents a snapshot of the corresponding metadata at the time the scan is performed. Updates to actor/tag metadata on files will not be reflected in the filters list unless another full scan is done
+- Filtering using multiple `AND`/`OR` is buggy
+
 
 ## Background
 

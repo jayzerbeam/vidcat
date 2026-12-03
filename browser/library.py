@@ -20,6 +20,7 @@ class VideoLibrary:
 
     def scan(self) -> None:
         """(Re)scan the whole tree, keeping only the configured video extensions."""
+        self._tree.clear()
         self._tree.scan(filters=[path_extension_filter(self._vid_exts)])
 
     def rescan(self, path: Path) -> PathTree | None:
@@ -65,14 +66,19 @@ class Trash:
     _path: Path | None
 
     def __init__(self, path: Path) -> None:
-        if not path.exists():
-            path.mkdir()
+        try:
+            if not path.exists():
+                path.mkdir(parents=True, exist_ok=True)
+        except OSError as ex:
+            print(f"error: failed to create trash directory {path}: {ex}")
+            self._path = None
+            return
 
         if path.is_dir():
             self._path = path
         else:
-            # shouldn't happen, config does a trash path check
-            print("error:trash directory is not a directory, could not initialize")
+            # the config stores the trash path without validating it, so it may exist as a non-directory
+            print("error: trash directory is not a directory, could not initialize")
             self._path = None
 
     @property

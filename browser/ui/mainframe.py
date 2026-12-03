@@ -55,10 +55,8 @@ class MainFrame(ttk.Frame):
         self._widgets.tabs.add(self._widgets.scrubber, text="Scrub")
         self._widgets.tabs.select(1)
 
-        self.columnconfigure(0, weight=1)
-        self.rowconfigure(1, weight=1)
-
     def _handle_busy(self, busy: bool) -> None:
+        # busy_hold/busy_forget are the Tk 9 busy command; on older Tk they raise TclError (see README Compatibility)
         if busy:
             self.busy_hold(cursor=TkCursor.WATCH)
         else:

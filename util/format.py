@@ -1,45 +1,56 @@
-import traceback
-from datetime import timedelta
-
-
-def nice_duration(seconds: int) -> str:
+def nice_duration(seconds: float) -> str:
     units = ["h", "m", "s"]
     formatted = ""
     try:
         t = int(seconds)
-    except ValueError:
+    except ValueError, TypeError, OverflowError:
         return "???"
     else:
         if t == 0:
             return "0s"
 
+        sign = "-" if t < 0 else ""
+        t = abs(t)
         while t >= 1:
-            formatted = f" {t % 60}{units.pop()}" + formatted
-            t = int(t / 60)
-    return formatted.strip()
-
-
-def clock_format(seconds: float, decimals: int = 0) -> str | None:
-    try:
-        s = str(timedelta(seconds=seconds)).removeprefix("0:")
-    except OverflowError:
-        traceback.print_exc()
-        return None
-    else:
-        if decimals > 0:
-            sp = s.split(".")
-            if len(sp) > 1:
-                return f"{sp[0]}.{sp[1][:decimals]}"
+            unit = units.pop()
+            if units:
+                t, val = divmod(t, 60)
             else:
-                return f"{s}.{'0' * decimals}"
-        else:
-            return s
+                t, val = 0, t
+            formatted = f" {val}{unit}" + formatted
+    return f"{sign}{formatted.strip()}"
+
+
+def clock_format(seconds: float, decimals: int = 0, omit_zero: bool = True) -> str | None:
+    """returns seconds as a string in the format HH:MM:SS.DDD
+
+    omit_zero only affects HH and MM
+    length of D is specified by decimals
+    returns None if not finite"""
+    try:
+        micros = round(seconds * 1_000_000)
+    except OverflowError, ValueError:  # inf and nan
+        return None
+    sign = "-" if micros < 0 else ""
+    whole, micro = divmod(abs(micros), 1_000_000)
+    hours, rem = divmod(whole, 3600)
+    minutes, secs = divmod(rem, 60)
+    if omit_zero and hours == 0:
+        clock = f"{minutes}:{secs:02d}"
+    elif omit_zero:
+        clock = f"{hours}:{minutes:02d}:{secs:02d}"
+    else:
+        clock = f"{hours:02d}:{minutes:02d}:{secs:02d}"
+    if decimals > 0:
+        fraction = f"{micro:06d}"[:decimals]
+        clock = f"{clock}.{fraction}"
+    return f"{sign}{clock}"
 
 
 def nice_bytesize(size: int, largest_unit: str = "E", use_base2: bool = False, decimals: int = 0) -> str:
     """Return a size formatted string
 
-    paramters:
+    parameters:
     size (int): in bytes
     largest_unit (str): K M G T P E
     use_base2 (bool): 1024 divisor for units

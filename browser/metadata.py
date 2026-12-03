@@ -1,3 +1,4 @@
+import io
 import pickle
 import time
 import traceback
@@ -58,6 +59,37 @@ class Sidecar(Protocol):
     def delete(self) -> None: ...
 
 
+_SAFE_PICKLE_GLOBALS: Final[frozenset[tuple[str, str]]] = frozenset(
+    {
+        ("numpy", "ndarray"),
+        ("numpy", "dtype"),
+        ("numpy.core.multiarray", "_reconstruct"),
+        ("numpy._core.multiarray", "_reconstruct"),
+        ("numpy.core.multiarray", "scalar"),
+        ("numpy._core.multiarray", "scalar"),
+        ("numpy.core.numeric", "_frombuffer"),
+        ("numpy._core.numeric", "_frombuffer"),
+        ("_codecs", "encode"),
+    }
+)
+
+
+class _RestrictedUnpickler(pickle.Unpickler):
+    """Permits built-in primitive/container opcodes and legacy numpy array/scalar constructors."""
+
+    def find_class(self, module: str, name: str) -> Any:
+        if (module, name) in _SAFE_PICKLE_GLOBALS:
+            return super().find_class(module, name)
+        raise pickle.UnpicklingError(f"global '{module}.{name}' is forbidden in metadata sidecars")
+
+
+def _loads_metadata(raw: bytes) -> dict[str, Any]:
+    data = _RestrictedUnpickler(io.BytesIO(raw)).load()
+    if not isinstance(data, dict):
+        raise pickle.UnpicklingError(f"expected metadata dict, got {type(data).__name__}")
+    return data
+
+
 class MetadataStore:
     """Persists pickled metadata in per-file sidecars under a single namespace."""
 
@@ -76,7 +108,7 @@ class MetadataStore:
 
     def read(self, path: Path) -> StoredMetadata:
         raw = self._open(path).read()
-        return StoredMetadata(pickle.loads(raw), len(raw))
+        return StoredMetadata(_loads_metadata(raw), len(raw))
 
     def read_or_empty(self, path: Path) -> StoredMetadata:
         """Read metadata, falling back to an empty schema with byte_size 0 and logging the reason."""
@@ -84,8 +116,8 @@ class MetadataStore:
             return self.read(path)
         except FileNotFoundError:
             print(f"{path} does not have a magic sidecar")
-        except pickle.UnpicklingError:
-            print(f"{path} does not have valid pickle data, using default")
+        except pickle.UnpicklingError as ex:
+            print(f"{path} does not have valid pickle data, using default: {ex}")
         except Exception as ex:
             print(f"{path} failed to load metadata: {ex}")
         return StoredMetadata(empty_metadata(), 0)
@@ -114,10 +146,10 @@ class MetadataStore:
                 yield p
 
     def edit(self, path: Path, action: BulkAction, value: str) -> dict[str, Any] | None:
-        """Apply a bulk edit and write the sidecar unconditionally; None when the file is skipped."""
+        """Apply a bulk edit and write the sidecar when changed; None when unchanged or skipped."""
         metadata = empty_metadata()
         try:
-            metadata = pickle.loads(self._open(path).read())
+            metadata = _loads_metadata(self._open(path).read())
         except FileNotFoundError:
             pass
         except Exception as ex:
@@ -125,7 +157,8 @@ class MetadataStore:
             traceback.print_exc()
             return None
 
-        apply_bulk_edit(metadata, action, value)
+        if not apply_bulk_edit(metadata, action, value):
+            return None
 
         try:
             print(f"updating metadata for {path}")
@@ -137,7 +170,9 @@ class MetadataStore:
         else:
             return metadata
 
-    def edit_files(self, paths: Sequence[Path], action: BulkAction, value: str) -> Iterator[tuple[Path, dict[str, Any]]]:
+    def edit_files(
+        self, paths: Sequence[Path], action: BulkAction, value: str
+    ) -> Iterator[tuple[Path, dict[str, Any]]]:
         for p in paths:
             if not p.is_file():
                 continue
@@ -149,6 +184,10 @@ class MetadataStore:
 
 def apply_bulk_edit(metadata: dict[str, Any], action: BulkAction, value: str) -> bool:
     """Apply one bulk actor/tag action to metadata in place; returns whether anything changed."""
+    value = value.replace(",", "").strip()
+    if not value:
+        return False
+
     actors = list(metadata.get("actors", []))
     tags = list(metadata.get("tags", []))
 
@@ -306,7 +345,7 @@ def aggregate_files(
 
     for c, path in enumerate(files):
         if time.time() > last_time + interval_s:
-            on_progress(f"[{c}/{total}] {path}", (c + 1) / total)
+            on_progress(f"[{c + 1} / {total}] {path}", (c + 1) / total)
             last_time = time.time()
 
         if not path.is_file():
@@ -317,8 +356,8 @@ def aggregate_files(
 
         try:
             stored = store.read(path)
-        except pickle.UnpicklingError:
-            print(f"failed to unpickle metadata for {path}")
+        except pickle.UnpicklingError as ex:
+            print(f"failed to unpickle metadata for {path}: {ex}")
         except Exception:
             print(f"failed to read metadata for {path}")
         else:
@@ -347,6 +386,8 @@ def generate_files(
     for c, f in enumerate(files):  # c is the number of files fully processed before this one
         metadata = store.read_or_empty(f).metadata
 
+        # the coarse fraction excludes the current file: it resumes where the fine on_fraction
+        # channel left the bar after the previous file, so the shared progress bar never jumps backwards
         on_progress(f"[{c + 1} / {total}] {f}", c / total)
 
         # the callbacks are invoked synchronously by generate_video_metadata within this iteration;

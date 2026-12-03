@@ -1,9 +1,9 @@
 import tkinter as tk
 from collections.abc import Mapping
 from tkinter import ttk
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
-ScrollableWidget = tk.Canvas | ttk.Treeview | tk.Entry | tk.Listbox
+ScrollableWidget = tk.Canvas | ttk.Treeview | tk.Listbox
 
 
 class ScrollableWidgetFrame[T: ScrollableWidget](ttk.Frame):
@@ -16,26 +16,26 @@ class ScrollableWidgetFrame[T: ScrollableWidget](ttk.Frame):
 
     def __init__(
         self,
-        parent,
+        parent: tk.Misc,
         child_type: type[T],
-        child_params: Mapping = {},
+        child_params: Mapping[str, Any] | None = None,
         xscrollable: bool = True,
         yscrollable: bool = True,
         scroll_step: int = 3,
-        *args,
-        **kw,
+        *args: Any,
+        **kw: Any,
     ):
         super().__init__(parent, *args, **kw)
         self._scroll_step = scroll_step
 
-        child = child_type(self, **child_params)
+        child = child_type(self, **(child_params or {}))
         child.grid(column=0, row=0, sticky="NSEW")
         xscroll = yscroll = None
         if xscrollable:
             xscroll = ttk.Scrollbar(self, orient=tk.HORIZONTAL, command=child.xview)
             xscroll.grid(column=0, row=1, sticky="EW")
             child.config(xscrollcommand=xscroll.set)
-        if yscrollable and hasattr(child, "yview"):
+        if yscrollable:
             yscroll = ttk.Scrollbar(self, orient=tk.VERTICAL, command=child.yview)
             yscroll.grid(column=1, row=0, sticky="NS")
             child.config(yscrollcommand=yscroll.set)
@@ -43,17 +43,16 @@ class ScrollableWidgetFrame[T: ScrollableWidget](ttk.Frame):
         self._widgets = __class__.__Widgets(child=child, xscrollbar=xscroll, yscrollbar=yscroll)
 
         def _mwheel(ev: tk.Event) -> None:
-            if yscrollable and hasattr(child, "yview"):  # this may automatically be handled
-                self._widgets.child.yview_scroll(int(-1 * (ev.delta / 120) * (self._scroll_step - 1)), "units")
-            elif xscrollable and hasattr(child, "xview"):
-                self._widgets.child.xview_scroll(int(-1 * (ev.delta / 120) * (self._scroll_step - 1)), "units")
+            # this may automatically be handled
+            if yscrollable:
+                self._widgets.child.yview_scroll(int(-1 * (ev.delta / 120) * self._scroll_step), "units")
+            elif xscrollable:
+                self._widgets.child.xview_scroll(int(-1 * (ev.delta / 120) * self._scroll_step), "units")
 
-        """there's some weirdness where certain widgets with scrollbars will have their MouseWheel events
-        automatically handled and swallowed.
-        We bind it here but the even may never actually be triggered"""
+        # there's some weirdness where certain widgets with scrollbars will have their MouseWheel events
+        # automatically handled and swallowed. We bind it here but the event may never actually be triggered
         self.bind("<MouseWheel>", _mwheel, add=True)
 
-        # self.grid(column=0, row=0, sticky="NSEW")
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
 

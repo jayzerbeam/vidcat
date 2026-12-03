@@ -17,12 +17,12 @@ class LabeledEntry(ttk.Frame):
 
     def __init__(
         self,
-        parent,
+        parent: tk.Misc,
         layout: LabeledEntryLayout,
         labelconf: dict[str, Any] | None = None,
         entryconf: dict[str, Any] | None = None,
-        *args,
-        **kw,
+        *args: Any,
+        **kw: Any,
     ):
         super().__init__(parent, *args, **kw)
         self._widgets = __class__.__Widgets(
@@ -42,17 +42,11 @@ class LabeledEntry(ttk.Frame):
             case LabeledEntryLayout.TWO_LINE:
                 self._widgets.label.grid(row=0, sticky="W")
                 self._widgets.entry.grid(row=1, sticky="EW", padx=4)
-        self.columnconfigure(0, weight=1)
-
-    def entry_set(self, val: str) -> None:
-        self._widgets.entry.delete(0, tk.END)
-        self._widgets.entry.insert(0, val)
-
-    def entry_get(self) -> str:
-        return self._widgets.entry.get()
+                # only the TWO_LINE layout occupies column 0
+                self.columnconfigure(0, weight=1)
 
 
-class EditableList(tk.Frame):
+class EditableList(ttk.Frame):
     class __Widgets(NamedTuple):
         label: ttk.Label
         entry: ttk.Entry
@@ -65,14 +59,14 @@ class EditableList(tk.Frame):
 
     def __init__(
         self,
-        parent,
+        parent: tk.Misc,
         label: str = "",
         init_items: Sequence[str] | None = None,
-        sorted: bool = True,
+        is_sorted: bool = True,
         listboxconf: dict[str, Any] | None = None,
         add_button_text: str | None = None,
-        *args,
-        **kw,
+        *args: Any,
+        **kw: Any,
     ):
         super().__init__(parent, *args, **kw)
 
@@ -88,7 +82,7 @@ class EditableList(tk.Frame):
             else None,
         )
 
-        self._sorted = sorted
+        self._sorted = is_sorted
         self._entry_filter = lambda s: s
         self._widgets.label.grid(column=0, row=0, columnspan=2, sticky="W")
         self._widgets.entry.grid(column=0, row=1, sticky="EW", padx=3)
@@ -118,10 +112,6 @@ class EditableList(tk.Frame):
 
     def list_height(self, height: int) -> None:
         self._widgets.list.config(height=height)
-
-    @property
-    def items(self) -> Sequence[str]:
-        return self._widgets.list.curselection()
 
     def add_items(self, items: Sequence[str]) -> None:
         for item in items:

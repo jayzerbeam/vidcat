@@ -34,6 +34,51 @@ def test_scan_filters_extensions(library: VideoLibrary, tmp_path: Path) -> None:
     assert [f.name for f in deep.files()] == ["deep.mp4"]
 
 
+def test_scan_is_idempotent(library: VideoLibrary, tmp_path: Path) -> None:
+    # CFG-05: a second full scan must not duplicate the root-level files
+    library.scan()
+
+    assert list(library.iter_files()) == [
+        tmp_path / "sub" / "deep" / "deep.mp4",
+        tmp_path / "sub" / "a.mp4",
+        tmp_path / "b.mp4",
+    ]
+
+
+def test_scan_refreshes_root_level_files(library: VideoLibrary, tmp_path: Path) -> None:
+    (tmp_path / "b.mp4").unlink()
+    (tmp_path / "d.mp4").write_text("x")
+
+    library.scan()
+
+    # the deleted file is gone and the new one appears; scan() is a true (re)scan
+    assert list(library.iter_files()) == [
+        tmp_path / "sub" / "deep" / "deep.mp4",
+        tmp_path / "sub" / "a.mp4",
+        tmp_path / "d.mp4",
+    ]
+
+
+def test_scan_and_rescan_match_extensions_case_insensitively(tmp_path: Path) -> None:
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "CLIP.MP4").write_text("x")
+    (tmp_path / "Movie.Mp4").write_text("x")
+    lib = VideoLibrary(tmp_path, (".mp4",))
+    lib.scan()
+
+    assert [f.name for f in lib.tree.files()] == ["Movie.Mp4"]
+    sub_pt = lib.tree.dir("sub")
+    assert sub_pt is not None
+    assert [f.name for f in sub_pt.files()] == ["CLIP.MP4"]
+
+    (sub / "CLIP.MP4").unlink()
+    (sub / "NEXT.Mp4").write_text("x")
+    rescanned = lib.rescan(sub)
+    assert rescanned is not None
+    assert [f.name for f in rescanned.files()] == ["NEXT.Mp4"]
+
+
 def test_rescan_picks_up_changes(library: VideoLibrary, tmp_path: Path) -> None:
     sub = tmp_path / "sub"
     (sub / "a.mp4").unlink()
@@ -87,12 +132,28 @@ def test_iter_files_scoped_to_subtree(library: VideoLibrary, tmp_path: Path) -> 
 
 
 def test_trash_creates_missing_directory(tmp_path: Path) -> None:
-    path = tmp_path / "trash"
+    path = tmp_path / "nested" / "trash"
 
     trash = Trash(path)
 
     assert path.is_dir()
     assert trash.available is True
+
+
+def test_trash_unavailable_when_mkdir_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "trash"
+
+    def _fail(*_args: object, **_kwargs: object) -> None:
+        raise OSError("drive unavailable")
+
+    monkeypatch.setattr(Path, "mkdir", _fail)
+
+    trash = Trash(path)
+
+    assert trash.available is False
+    assert f"error: failed to create trash directory {path}: drive unavailable" in capsys.readouterr().out
 
 
 def test_trash_send_moves_files_and_skips_missing(tmp_path: Path) -> None:
@@ -148,7 +209,7 @@ def test_trash_unavailable_when_path_is_file(tmp_path: Path, capsys: pytest.Capt
     assert trash.available is False
     assert trash.send([f]) == []
     assert f.exists()
-    assert "error:trash directory is not a directory, could not initialize" in capsys.readouterr().out
+    assert "error: trash directory is not a directory, could not initialize" in capsys.readouterr().out
 
 
 @windows_only

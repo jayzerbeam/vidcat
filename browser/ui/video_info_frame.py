@@ -1,7 +1,7 @@
 import io
 import tkinter as tk
 from tkinter import ttk
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from PIL import Image, ImageTk
 
@@ -22,14 +22,13 @@ class VideoInfoFrame(ttk.Frame):
         generate: ThumbGen
         save: ttk.Button
 
-    _thumbs: tuple  # tuple[ImageTk.PhotoImage, int, int] | tuple[()]
+    _thumbs: tuple[tuple[ImageTk.PhotoImage, int, int], ...]
     _widgets: __Widgets
 
-    def __init__(self, parent, ctx: UiContext, *args, **kw):
+    def __init__(self, parent: tk.Misc, ctx: UiContext, *args: Any, **kw: Any):
         super().__init__(parent, *args, **kw)
         self._ctx = ctx
         self._thumbs = ()
-        self._play_from_ms = 0
 
         pane = ttk.PanedWindow(self, orient=tk.HORIZONTAL)
         self._widgets = __class__.__Widgets(
@@ -93,7 +92,7 @@ class VideoProperties(ttk.Frame):
         duration: ttk.Label
         metadata_size: ttk.Label
 
-    def __init__(self, parent, ctx: UiContext, *args, **kw):
+    def __init__(self, parent: tk.Misc, ctx: UiContext, *args: Any, **kw: Any):
         super().__init__(parent, *args, **kw)
         row1 = ttk.Frame(self)
         row2 = ttk.Frame(self)
@@ -122,7 +121,7 @@ class ActorTagPane(ttk.PanedWindow):
         actors: EditableList
         tags: EditableList
 
-    def __init__(self, parent, ctx: UiContext, *args, **kw):
+    def __init__(self, parent: tk.Misc, ctx: UiContext, *args: Any, **kw: Any):
         super().__init__(parent, *args, **kw)
 
         def _remove_commas(entry: str) -> str:
@@ -151,22 +150,6 @@ class ActorTagPane(ttk.PanedWindow):
         self._widgets.tags.set_entry_filter(_remove_commas)
         self.add(self._widgets.tags)
 
-    @property
-    def actors(self):
-        return self._widgets.actors.items
-
-    @property
-    def actor_listbox(self):
-        return self._widgets.actors
-
-    @property
-    def tags(self):
-        return self._widgets.tags.items
-
-    @property
-    def tag_listbox(self):
-        return self._widgets.tags
-
 
 class ThumbGen(ttk.Frame):
     class __Widgets(NamedTuple):
@@ -174,7 +157,7 @@ class ThumbGen(ttk.Frame):
         height: LabeledEntry
         button: ttk.Button
 
-    def __init__(self, parent, ctx: UiContext, *args, **kw):
+    def __init__(self, parent: tk.Misc, ctx: UiContext, *args: Any, **kw: Any):
         super().__init__(parent, *args, **kw)
         self._widgets = __class__.__Widgets(
             interval=LabeledEntry(

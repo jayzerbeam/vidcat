@@ -124,3 +124,62 @@ def test_save_round_trip(tmp_path: Path) -> None:
     reloaded = Config()
     reloaded.load(config)
     assert reloaded.hidden_columns == ("time", "res")
+
+
+def test_save_uses_resolved_path_after_chdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg_dir = tmp_path / "cfg"
+    other_dir = tmp_path / "other"
+    cfg_dir.mkdir()
+    other_dir.mkdir()
+    config = cfg_dir / "config.json"
+    _write_config(config, {"hidden_columns": []})
+
+    monkeypatch.chdir(cfg_dir)
+    cfg = Config()
+    cfg.load(Path("config.json"))
+
+    monkeypatch.chdir(other_dir)
+    cfg.set_hidden_columns(("time",))
+    cfg.save()
+
+    assert json.loads(config.read_text())["hidden_columns"] == ["time"]
+    assert not (other_dir / "config.json").exists()
+
+
+def test_load_keeps_unusable_vid_player_for_use_time_validation(tmp_path: Path) -> None:
+    config = tmp_path / "config.json"
+    _write_config(config, {"vid_player": ""})
+
+    cfg = Config()
+    cfg.load(config)
+    assert cfg.vid_player is None
+
+    # a directory path is kept as well: Launcher validates at play time, load does not touch the disk
+    _write_config(config, {"vid_player": str(tmp_path)})
+    cfg.load(config)
+    assert cfg.vid_player == tmp_path
+
+
+def test_save_round_trips_unavailable_vid_player(tmp_path: Path) -> None:
+    # CFG-02: a player on an unmounted drive must survive load and save
+    player = tmp_path / "unmounted" / "player.exe"
+    config = tmp_path / "config.json"
+    _write_config(config, {"vid_player": str(player)})
+
+    cfg = Config()
+    cfg.load(config)
+    cfg.save()
+
+    assert cfg.vid_player == player
+    assert json.loads(config.read_text())["vid_player"] == str(player)
+
+
+def test_load_skips_malformed_vid_player_without_dropping_later_keys(tmp_path: Path) -> None:
+    config = tmp_path / "config.json"
+    _write_config(config, {"vid_player": 5, "vid_player_args": ["a"]})
+
+    cfg = Config()
+    cfg.load(config)
+
+    assert cfg.vid_player is None
+    assert cfg.vid_player_args == ("a",)

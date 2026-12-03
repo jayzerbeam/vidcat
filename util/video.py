@@ -2,7 +2,7 @@ import io
 from collections.abc import Callable, Sequence
 from fractions import Fraction
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import av
 from PIL import Image
@@ -15,14 +15,29 @@ def _stream_rate(stream: Any) -> Fraction | None:
     return stream.average_rate or stream.guessed_rate or stream.base_rate
 
 
+# a tick count far past any real end, so the seek clamps at the end of the stream
+_FAR_PTS: Final[int] = 1 << 48
+
+
+def _probe_last_pts(container: Any, stream: Any) -> int | None:
+    """Last presentation timestamp of the stream, in demux tick units.
+
+    Falls back to the stream's reported duration when the demuxer yields no packet or the last
+    packet carries no PTS; None when the container reports neither.
+    """
+    # any_frame: the seek must reach the true last frame, not just the last keyframe
+    container.seek(_FAR_PTS, stream=stream, any_frame=True)
+    pkt = next(container.demux(stream), None)
+    last_pts = pkt.pts if pkt is not None else None
+    return last_pts if last_pts is not None else stream.duration
+
+
 class VideoThumbnailer:
-    _DEFAULT_FPS = 30  # incase it's unknown
     _path: Path
     _frames: list[tuple[Image.Image, int, int]]
     _dimensions: tuple[int, int]
 
     _time_base: Fraction | None
-    _average_rate: Fraction | None
     _last_pts: int | None
 
     def __init__(self, path: Path):
@@ -30,17 +45,16 @@ class VideoThumbnailer:
         self._path = path
 
         avcontainer = av.open(self._path)
-        if len(avcontainer.streams.video) == 0:
-            raise ValueError(f"{self._path} has no video streams")
-        vs = avcontainer.streams.video[0]
+        try:
+            if len(avcontainer.streams.video) == 0:
+                raise ValueError(f"{self._path} has no video streams")
+            vs = avcontainer.streams.video[0]
 
-        self._dimensions = (vs.width, vs.height)
-        self._time_base = vs.time_base
-        self._average_rate = _stream_rate(vs)
-        avcontainer.seek(1 << 48, stream=vs, any_frame=True)
-        pkt = next(avcontainer.demux(vs))
-        self._last_pts = pkt.pts
-        avcontainer.close()
+            self._dimensions = (vs.width, vs.height)
+            self._time_base = vs.time_base
+            self._last_pts = _probe_last_pts(avcontainer, vs)
+        finally:
+            avcontainer.close()
 
     @property
     def dimensions(self) -> tuple[int, int]:
@@ -52,20 +66,8 @@ class VideoThumbnailer:
             return None
         return float(self._last_pts * self._time_base)
 
-    @property
-    def frame_rate(self) -> float | None:
-        if self._average_rate is None:
-            return None
-        return float(1 / self._average_rate)
-
-    @property
-    def frame_count(self) -> int | None:
-        if self._last_pts is None or self._time_base is None or self._average_rate is None:
-            return None
-        return int(self._last_pts * self._time_base / self._average_rate)
-
     def extract_frames(self, interval: float = 30.0, progress_func: ProgressFunc = lambda p: None) -> None:
-        """Extract frames at a given interval
+        """Extract frames at a given interval, sampling up to the end probed at construction
 
         Parameters:
         interval (float): interval in seconds if positive, fixed number of frames if negative
@@ -74,52 +76,49 @@ class VideoThumbnailer:
         if interval == 0:
             raise ValueError(f"invalid interval ({interval})")
 
-        avcontainer = av.open(self._path)
-        if len(avcontainer.streams.video) == 0:
-            raise ValueError(f"{self._path} has no video streams")
-        vs = avcontainer.streams.video[0]
-        rate = _stream_rate(vs)
-
-        avcontainer.seek(1 << 48, stream=vs, backward=True, any_frame=False)
-        pkt = next(avcontainer.demux(vs))
-        last_pts = pkt.pts
-        if last_pts is None:
-            last_pts = vs.duration
-        time_base = vs.time_base
+        last_pts = self._last_pts
+        time_base = self._time_base
         if last_pts is None or time_base is None:
-            avcontainer.close()
             raise ValueError(f"{self._path} has no usable timestamps")
-        duration = last_pts * time_base
 
-        if interval < 0:
-            interval = last_pts / -interval
-        else:
-            interval = interval / time_base
+        avcontainer = av.open(self._path)
+        try:
+            if len(avcontainer.streams.video) == 0:
+                raise ValueError(f"{self._path} has no video streams")
+            vs = avcontainer.streams.video[0]
+            rate = _stream_rate(vs)
 
-        if rate is not None:
-            print(
-                f"{int(last_pts * time_base / rate)} frames, {round(duration * time_base)}s, {float(rate):.2f}fps, interval {interval:.0f} "
-            )
-        else:
-            print(f"unknown fps, interval {interval:.0f} ")
+            duration = last_pts * time_base
 
-        frames = []
-        seek = 1 * time_base
-        progress_func(0.0)
-        while seek <= last_pts:
-            avcontainer.seek(int(seek), stream=vs, backward=True, any_frame=False)
-            frame = next(avcontainer.decode(vs))
-            frameno = framems = 0
-            if frame.pts is not None:
-                if rate is not None:
-                    frameno = round(frame.pts / interval * rate)
-                framems = round(frame.pts * time_base * 1000)
-            frames.append((frame.to_image(), frameno, framems))
-            progress_func(float(seek / last_pts))
-            print(".", end="")
-            seek += interval
+            if interval < 0:
+                interval = last_pts / -interval
+            else:
+                interval = interval / time_base
 
-        avcontainer.close()
+            if rate is not None:
+                print(
+                    f"{int(duration * rate)} frames, {round(duration)}s, {float(rate):.2f}fps, interval {interval:.0f} "
+                )
+            else:
+                print(f"unknown fps, interval {interval:.0f} ")
+
+            frames = []
+            seek = 1  # demux tick units, matching frame.pts
+            progress_func(0.0)
+            while seek <= last_pts:
+                avcontainer.seek(int(seek), stream=vs, backward=True, any_frame=False)
+                frame = next(avcontainer.decode(vs))
+                frameno = framems = 0
+                if frame.pts is not None:
+                    if rate is not None:
+                        frameno = round(frame.pts * time_base * rate)
+                    framems = round(frame.pts * time_base * 1000)
+                frames.append((frame.to_image(), frameno, framems))
+                progress_func(float(seek / last_pts))
+                print(".", end="")
+                seek += interval
+        finally:
+            avcontainer.close()
         print(f" {len(frames)}")
         progress_func(1.0)
         self._frames = frames
@@ -133,7 +132,7 @@ class VideoThumbnailer:
 
         resized_frames = []
 
-        # all frames should have the same dimentions so only calc off the first
+        # all frames should have the same dimensions so only calc off the first
         oldw, oldh = self._frames[0][0].size
         (neww, newh) = (int(resize_height / oldh * oldw), resize_height)
         s = 0
@@ -165,14 +164,14 @@ class VideoThumbnailer:
         s = 0  # success
         for img, fno, time in self._frames:
             if img.mode != "RGB":
-                img.convert("RGB")
+                img = img.convert("RGB")
 
             try:
                 buf = io.BytesIO()
                 img.save(buf, format="JPEG", quality=jpgq, optimize=True)
-                bytes = buf.getvalue()
+                data = buf.getvalue()
                 buf.close()
-                jpgs.append((bytes, fno, time))
+                jpgs.append((data, fno, time))
                 s += 1
                 print(".", end="", flush=True)
             except Exception:
@@ -192,18 +191,21 @@ class VideoReader:
     _path: Path
     _container: Any
     _stream: Any
-    _last_pts: int
+    _last_pts: int | None
 
     def __init__(self, path: Path):
         self._path = path
         self._container = av.open(path)
-        if len(self._container.streams.video) == 0:
-            raise ValueError(f"{self._path} has no video streams")
-        self._stream = self._container.streams.video[0]
-
-        self._container.seek(1 << 48, stream=self._stream)
-        pkt = next(self._container.demux(self._stream))
-        self._last_pts = pkt.pts
+        try:
+            if len(self._container.streams.video) == 0:
+                raise ValueError(f"{self._path} has no video streams")
+            self._stream = self._container.streams.video[0]
+            self._last_pts = _probe_last_pts(self._container, self._stream)
+        except BaseException:
+            # the reader normally keeps the container open for scrubbing, so only
+            # a failed setup hands it back here
+            self._container.close()
+            raise
 
     @property
     def dimensions(self) -> tuple[int, int]:
@@ -211,10 +213,12 @@ class VideoReader:
 
     @property
     def duration(self) -> float | None:
+        if self._last_pts is None or self._stream.time_base is None:
+            return None
         return float(self._last_pts * self._stream.time_base)
 
     @property
-    def frame_rate(self) -> float | None:
+    def fps(self) -> float | None:
         """Frames per second, or None if the container does not report a rate."""
         rate = _stream_rate(self._stream)
         return float(rate) if rate is not None else None
