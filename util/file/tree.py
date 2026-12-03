@@ -54,7 +54,13 @@ class PathTree:
     def dig(self, path: Path) -> PathTree | None:
         """Dig through the PathTree to find the PathTree of the relative Path.
         This is here for efficiency of creating a new PathTree and scanning the file system to fill it.
-        If looking for a child file then Path.rglob() or the like is better as files in PathTree are pathlib.Path anyway."""
+        If looking for a child file then Path.rglob() or the like is better as files in PathTree are pathlib.Path anyway.
+
+        When the root is absolute, a relative path is resolved against the process working directory
+        (Path.absolute()) and raises ValueError when that lands outside the root, while an absolute
+        path outside the root returns None. Digging the root itself also returns None; only strict
+        descendants have their own PathTree. dig_and_remove() below is stricter, raising ValueError
+        whenever the path and root disagree on absoluteness."""
 
         if self._root.is_absolute() and not path.is_absolute():
             path = path.absolute()
@@ -91,7 +97,7 @@ class PathTree:
 
     def dig_and_remove(self, path: Path) -> bool:
         """Effectively .dig() then remove()
-        NOTE: path.absolute() against PathTree.root.resolve() so using symlinks may have unintended side effects"""
+        Raises ValueError when the path and root disagree on absoluteness; a path outside the root returns False."""
 
         if path.is_absolute() != self._root.is_absolute():
             raise ValueError("PathTree path and path param must either both be absolute or not")
