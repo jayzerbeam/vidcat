@@ -31,6 +31,7 @@ class Config:
     _vid_player: Path | None
     _vid_player_args: tuple[str, ...]
     _hidden_columns: tuple[str, ...]
+    _path: Path | None
 
     def __init__(self) -> None:
         self._metadata_key = DEFAULT_METADATA_KEY
@@ -41,7 +42,7 @@ class Config:
         self._vid_player = None
         self._vid_player_args = ()
         self._hidden_columns = DEFAULT_HIDDEN_COLUMNS
-        self._path: Path | None = None
+        self._path = None
 
     def load(self, path: Path) -> None:
         self._path = path.resolve()
